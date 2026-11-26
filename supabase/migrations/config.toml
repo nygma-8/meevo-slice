@@ -1,0 +1,21 @@
+project_id = "meevo-slice"
+
+[api]
+port = 54321
+schemas = ["public", "graphql_public"]
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000"]
+jwt_expiry = 3600
+
+[realtime]
+enabled = true
+
+[storage]
+enabled = true
