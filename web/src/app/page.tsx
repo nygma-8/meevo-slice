@@ -1,170 +1,100 @@
 'use client';
 
-import { useEffect, useState, use } from 'react';
+import { useEffect, useState } from 'react';
 import { createClient } from '@/utils/supabase';
 
-// This tells Next.js not to try and pre-render the page at build time
-export const dynamic = 'force-dynamic';
-
-export default function VenuePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function Home() {
   const supabase = createClient();
-  
-  const [venue, setVenue] = useState<any>(null);
-  const [checkIns, setCheckIns] = useState<any[]>([]);
+  const [venues, setVenues] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<any>(null);
-  
-  // Check-in form state
-  const [rating, setRating] = useState(5);
-  const [note, setNote] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    // 1. Get current user
-    supabase.auth.getUser().then(({ data }) => setUser(data.user));
-
-    // 2. Fetch initial data
-    async function loadData() {
-      const { data: venueData } = await supabase
-        .from('venues')
-        .select('*')
-        .eq('id', id)
-        .single();
-      
-      if (venueData) setVenue(venueData);
-
-      // Fetch check-ins WITH the profile name
-      const { data: checkInData } = await supabase
-        .from('check_ins')
-        .select('*, profiles(display_name)')
-        .eq('venue_id', id)
-        .order('created_at', { ascending: false });
-
-      if (checkInData) setCheckIns(checkInData);
-      setLoading(false);
+    async function fetchVenues() {
+      try {
+        const { data, error } = await supabase
+          .from('venues')
+          .select('*')
+          .order('created_at', { ascending: false });
+        
+        if (error) console.error("Supabase Error:", error);
+        if (data) setVenues(data);
+      } catch (err) {
+        console.error("Fetch error:", err);
+      } finally {
+        setLoading(false);
+      }
     }
-    loadData();
-
-    // 3. Subscribe to Realtime Check-ins
-    const channel = supabase.channel(`venue:${id}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'check_ins', filter: `venue_id=eq.${id}` },
-        async (payload) => {
-          // When a new check-in happens, fetch the profile name for it
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('display_name')
-            .eq('id', payload.new.user_id)
-            .single();
-            
-          const newCheckIn = { ...payload.new, profiles: profile };
-          setCheckIns((prev) => [newCheckIn, ...prev]);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [id, supabase]);
-
-  async function handleCheckIn(e: React.FormEvent) {
-    e.preventDefault();
-    if (!user) {
-      alert("You must be logged in to check in!");
-      window.location.href = '/login';
-      return;
-    }
-
-    setSubmitting(true);
-    const { error } = await supabase.from('check_ins').insert({
-      venue_id: id,
-      rating: rating,
-      note: note,
-      user_id: user.id 
-    });
-
-    if (error) {
-      alert("Error: " + error.message);
-    } else {
-      setNote('');
-      // No alert needed, Realtime updates the UI instantly!
-    }
-    setSubmitting(false);
-  }
-
-  if (loading) return <div className="p-8 text-center">Loading...</div>;
-  if (!venue) return <div className="p-8 text-center text-red-500">Venue not found.</div>;
+    fetchVenues();
+  }, [supabase]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200 p-8">
-        <div className="max-w-4xl mx-auto">
-          <a href="/" className="text-sm text-gray-500 mb-4 hover:text-black inline-block">&larr; Back to Venues</a>
-          <h1 className="text-4xl font-extrabold text-gray-900">{venue.name}</h1>
-          <p className="text-lg text-gray-500 mt-2">{venue.location}</p>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto p-6 grid grid-cols-1 md:grid-cols-3 gap-8">
-        {/* Left Column: Check-in Form */}
-        <div className="md:col-span-1">
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 sticky top-6">
-            <h2 className="text-xl font-bold mb-4">Check In</h2>
-            <form onSubmit={handleCheckIn} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Rating (1-5)</label>
-                <input 
-                  type="number" min="1" max="5" step="0.5"
-                  value={rating} onChange={(e) => setRating(Number(e.target.value))}
-                  className="w-full p-2 border border-gray-200 rounded-lg text-black" 
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Note</label>
-                <textarea 
-                  placeholder="How was your visit?"
-                  value={note} onChange={(e) => setNote(e.target.value)}
-                  className="w-full p-2 border border-gray-200 rounded-lg text-black h-24 resize-none" 
-                />
-              </div>
-              <button 
-                type="submit" disabled={submitting}
-                className="w-full bg-black text-white font-medium p-3 rounded-lg hover:bg-gray-800 transition-all disabled:opacity-50"
-              >
-                {submitting ? 'Posting...' : 'Post Check-In'}
-              </button>
-            </form>
+    <main className="min-h-screen bg-gray-50 p-6 md:p-12">
+      <div className="max-w-5xl mx-auto">
+        <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4">
+          <div>
+            <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">MEEVO Venues</h1>
+            <p className="text-gray-500 mt-2 text-lg">Discover and check in to your favorite spots.</p>
           </div>
+          <a 
+            href="/venue/create"
+            className="bg-black hover:bg-gray-800 text-white font-medium px-6 py-3 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2"
+          >
+            <span>+</span> Add Venue
+          </a>
         </div>
 
-        {/* Right Column: Live Check-in Feed */}
-        <div className="md:col-span-2 space-y-4">
-          <h2 className="text-xl font-bold mb-2">Live Activity</h2>
-          {checkIns.length === 0 ? (
-            <p className="text-gray-500">No check-ins yet. Be the first!</p>
-          ) : (
-            checkIns.map((ci) => (
-              <div key={ci.id} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 transition-all duration-300">
-                <div className="flex justify-between items-start mb-2">
-                  <div className="font-semibold text-gray-900">
-                    {ci.profiles?.display_name || 'Anonymous User'}
-                  </div>
-                  <div className="text-sm font-bold text-yellow-500">
-                    {ci.rating} ★
+        {loading && (
+          <div className="flex justify-center items-center py-20">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>
+          </div>
+        )}
+
+        {!loading && venues.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {venues.map((venue) => (
+              <a 
+                href={`/venue/${venue.id}`} 
+                key={venue.id} 
+                className="group flex flex-col bg-white rounded-2xl shadow-sm border border-gray-100 hover:shadow-lg hover:border-gray-200 transition-all duration-200 overflow-hidden"
+              >
+                <div className="h-40 w-full bg-gray-200 overflow-hidden relative">
+                  <img 
+                    src={venue.image_url || "https://images.unsplash.com/photo-1514933651103-005eec06c04b?q=80&w=600&auto=format&fit=crop"} 
+                    alt={venue.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+                <div className="p-6 flex flex-col flex-1">
+                  <h2 className="text-xl font-bold text-gray-900 mb-2 group-hover:text-blue-600 transition-colors">
+                    {venue.name}
+                  </h2>
+                  <p className="text-sm text-gray-500 mb-4">
+                    {venue.location || 'Location unknown'}
+                  </p>
+                  <div className="mt-auto pt-4 border-t border-gray-50 flex items-center justify-between text-sm text-gray-400">
+                    <span>Tap to view</span>
+                    <span className="text-blue-500 font-medium">Enter &rarr;</span>
                   </div>
                 </div>
-                {ci.note && <p className="text-gray-700">{ci.note}</p>}
-                <p className="text-xs text-gray-400 mt-3">
-                  {new Date(ci.created_at).toLocaleString()}
-                </p>
-              </div>
-            ))
-          )}
-        </div>
-      </main>
-    </div>
+              </a>
+            ))}
+          </div>
+        )}
+
+        {!loading && venues.length === 0 && (
+          <div className="text-center py-24 bg-white rounded-3xl border border-dashed border-gray-300">
+            <div className="text-5xl mb-4">📍</div>
+            <h3 className="text-xl font-semibold text-gray-900 mb-2">No venues yet</h3>
+            <p className="text-gray-500 mb-6">Be the first to add a venue to MEEVO.</p>
+            <a 
+              href="/venue/create"
+              className="bg-black text-white px-6 py-2 rounded-lg font-medium hover:bg-gray-800 inline-block"
+            >
+              Add the first venue
+            </a>
+          </div>
+        )}
+      </div>
+    </main>
   );
 }

@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useState, use, Suspense } from 'react';
+import { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import { createClient } from '@/utils/supabase';
 
-function VenueContent({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function VenuePage() {
+  const params = useParams();
+  const id = params.id as string;
+  
   const supabase = createClient();
   
   const [venue, setVenue] = useState<any>(null);
@@ -17,6 +20,8 @@ function VenueContent({ params }: { params: Promise<{ id: string }> }) {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (!id) return;
+
     supabase.auth.getUser().then(({ data }) => setUser(data.user));
 
     async function loadData() {
@@ -154,13 +159,5 @@ function VenueContent({ params }: { params: Promise<{ id: string }> }) {
         </div>
       </main>
     </div>
-  );
-}
-
-export default function VenuePage({ params }: { params: Promise<{ id: string }> }) {
-  return (
-    <Suspense fallback={<div className="p-8 text-center">Loading venue...</div>}>
-      <VenueContent params={params} />
-    </Suspense>
   );
 }
